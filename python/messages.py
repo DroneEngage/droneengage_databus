@@ -173,6 +173,9 @@ TYPE_AndruavMessage_CONFIG_STATUS                = 6526
 
 TYPE_AndruavMessage_MAVLINK_EVENTS               = 6527
 
+# 6528-6529 reserved for IR_CAMERA_MI48_* (de_comm, to be reconciled later)
+TYPE_AndruavMessage_SOUND_LIST                  = 6530
+
 TYPE_AndruavMessage_DUMMY                       = 9999
 TYPE_AndruavMessage_USER_RANGE_START            = 80000
 TYPE_AndruavMessage_USER_RANGE_END              = 90000
