@@ -176,9 +176,26 @@ TYPE_AndruavMessage_MAVLINK_EVENTS               = 6527
 # 6528-6529 reserved for IR_CAMERA_MI48_* (de_comm, to be reconciled later)
 TYPE_AndruavMessage_SOUND_LIST                  = 6530
 
+TYPE_AndruavMessage_PRECLAND_ACTION             = 6536
+TYPE_AndruavMessage_PRECLAND_TARGET             = 6537
+TYPE_AndruavMessage_PRECLAND_STATUS             = 6538
+
 TYPE_AndruavMessage_DUMMY                       = 9999
 TYPE_AndruavMessage_USER_RANGE_START            = 80000
 TYPE_AndruavMessage_USER_RANGE_END              = 90000
+
+# TYPE_AndruavMessage_PRECLAND_ACTION
+PRECLAND_ACTION_DISABLE                         = 0
+PRECLAND_ACTION_ENABLE                          = 1
+PRECLAND_ACTION_SET_TARGET                      = 2   # uses field b (target_num)
+PRECLAND_ACTION_SELFTEST                        = 3   # validate camera.yaml + layout, report via STATUS
+
+# TYPE_AndruavMessage_PRECLAND_STATUS
+PRECLAND_STATUS_DISABLED                        = 0
+PRECLAND_STATUS_SEARCHING                       = 1
+PRECLAND_STATUS_LOCKED                          = 2
+PRECLAND_STATUS_DEGRADED                        = 3   # detecting, but gated (RMSE/stale)
+PRECLAND_STATUS_ERROR                           = 4   # no camera / no camera.yaml / bad layout
 
 # TYPE_AndruavMessage_CONFIG_ACTION
 CONFIG_ACTION_Restart                           = 0
