@@ -57,11 +57,12 @@ function checkValue(param, value, path, errors, depth = 0) {
         errors.push(`${path}: schema has no usable 'type'`);
         return;
     }
-    if (!types.some((t) => valueMatches(value, t))) {
+    // limits belong to the type the value matched (["string","int"] + int)
+    const t = types.find((c) => valueMatches(value, c));
+    if (t === undefined) {
         errors.push(`${path}: expected ${types.join('|')}`);
         return;
     }
-    const t = types[0];
     if (t === 'int' || t === 'number') {
         if (typeof param.min === 'number' && value < param.min)
             errors.push(`${path}: must be >= ${param.min}`);
@@ -224,6 +225,26 @@ function capValidateAdvert(advert) {
 /** Accept advert strings or objects; returns { strings, parsed }.
  * Objects are serialized once and that serialization is what is hashed
  * and sent (the hash contract is "exactly as sent"). */
+/** action `act` of an advert, by name or by its "deprecated_alias". */
+function capFindAction(advert, act) {
+    const actions = (advert && advert.actions) || {};
+    if (Object.prototype.hasOwnProperty.call(actions, act)) return actions[act];
+    for (const a of Object.values(actions)) {
+        if (a && a.deprecated_alias === act) return a;
+    }
+    return null;
+}
+
+/** current name of action `act` (itself or the action it is an alias of), or null. */
+function capCanonicalAction(advert, act) {
+    const actions = (advert && advert.actions) || {};
+    if (Object.prototype.hasOwnProperty.call(actions, act)) return act;
+    for (const [name, a] of Object.entries(actions)) {
+        if (a && a.deprecated_alias === act) return name;
+    }
+    return null;
+}
+
 function capNormalizeAdverts(adverts) {
     const strings = [];
     const parsed = [];
@@ -236,6 +257,8 @@ function capNormalizeAdverts(adverts) {
 }
 
 module.exports = {
+    capFindAction,
+    capCanonicalAction,
     CAP_SCHEMA_ID,
     CAP_ADVERT_MAX_BYTES,
     CAP_NAME_MAX_LEN,

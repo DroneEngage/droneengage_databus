@@ -422,7 +422,9 @@ class CModule(object):
         with self.m_cap_lock:
             for advert in self.m_capability_parsed:
                 if advert.get("ns") == ns:
-                    action = advert.get("actions", {}).get(act)
+                    action = cap_schema.cap_find_action(advert, act)
+                    if action is not None:
+                        act = cap_schema.cap_canonical_action(advert, act)  # alias -> current name
                     break
             handler = self.m_on_invoke
 

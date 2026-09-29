@@ -383,7 +383,7 @@ class CModule extends EventEmitter {
     _handleInvoke(cmd) {
         const id = typeof cmd.id === 'string' ? cmd.id : "";
         const ns = cmd.ns || "";
-        const act = cmd.act || "";
+        let act = cmd.act || "";
         const with_ = (cmd.p && typeof cmd.p === 'object') ? cmd.p : {};
         let dl = (typeof cmd.dl === 'number' && cmd.dl > 0) ? cmd.dl : 10;
 
@@ -408,7 +408,8 @@ class CModule extends EventEmitter {
         let action = null;
         for (const advert of this.m_capability_parsed) {
             if (advert.ns === ns) {
-                action = (advert.actions || {})[act] || null;
+                action = capSchema.capFindAction(advert, act);
+                if (action) act = capSchema.capCanonicalAction(advert, act);   // alias -> current name
                 break;
             }
         }

@@ -68,11 +68,12 @@ def _check_value(param, value, path, errors, depth=0):
     if not types:
         errors.append(f"{path}: schema has no usable 'type'")
         return
-    if not any(_value_matches(value, t) for t in types):
+    # limits belong to the type the value matched (["string","int"] + int)
+    t = next((c for c in types if _value_matches(value, c)), None)
+    if t is None:
         errors.append(f"{path}: expected {'|'.join(types)}")
         return
 
-    t = types[0]
     if t in ("int", "number"):
         if "min" in param and value < param["min"]:
             errors.append(f"{path}: must be >= {param['min']}")
@@ -240,6 +241,28 @@ def cap_validate_advert(advert):
             return r
 
     return ""
+
+
+def cap_find_action(advert, act):
+    """action `act` of an advert, by name or by its "deprecated_alias"."""
+    actions = advert.get("actions", {}) if isinstance(advert, dict) else {}
+    if act in actions:
+        return actions[act]
+    for a in actions.values():
+        if isinstance(a, dict) and a.get("deprecated_alias") == act:
+            return a
+    return None
+
+
+def cap_canonical_action(advert, act):
+    """current name of action `act` (itself or the action it is an alias of), or None."""
+    actions = advert.get("actions", {}) if isinstance(advert, dict) else {}
+    if act in actions:
+        return act
+    for name, a in actions.items():
+        if isinstance(a, dict) and a.get("deprecated_alias") == act:
+            return name
+    return None
 
 
 def cap_normalize_adverts(adverts):
