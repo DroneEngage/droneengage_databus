@@ -155,6 +155,15 @@ const TYPE_AndruavMessage_Viewlink_ACTION = 1079;
 const TYPE_AndruavMessage_Viewlink_STATUS = 1080;
 const TYPE_AndruavMessage_DEPilot_Control = 1081;
 
+// Phase 2 - Mission Supervisor (GCS <-> de_comm)
+const TYPE_AndruavMessage_DE_Package_Upload = 1085;
+const TYPE_AndruavMessage_DE_Supervisor_Action = 1086;
+const TYPE_AndruavMessage_DE_Supervisor_Status = 1087;
+const TYPE_AndruavMessage_DE_Supervisor_Journal = 1088;
+
+// Phase 3 - unit capability registry view (de_comm <-> GCS)
+const TYPE_AndruavMessage_UNIT_CAPABILITIES = 1089;
+
 const TYPE_AndruavMessage_LightTelemetry = 2022;
 
 const TYPE_AndruavMessage_ServoChannel = 6001;  // OBSOLETE
@@ -193,6 +202,17 @@ const TYPE_AndruavMessage_CONFIG_ACTION = 6525;
 const TYPE_AndruavMessage_CONFIG_STATUS = 6526;
 
 const TYPE_AndruavMessage_MAVLINK_EVENTS = 6527;
+
+// Phase 2 - nav adapter (de_comm <-> de_mavlink, intermodule only)
+const TYPE_AndruavMessage_CAMERA_OVERLAY_ACTION = 6539;
+const TYPE_AndruavMessage_NAV_ADAPTER_ACTION = 6540;
+const TYPE_AndruavMessage_NAV_ADAPTER_STATUS = 6541;
+
+// Phase 3 - capability adverts / invoke / state (intermodule only)
+const TYPE_AndruavMessage_MODULE_CAPABILITIES = 6542;
+const TYPE_AndruavMessage_CAPABILITY_INVOKE = 6543;
+const TYPE_AndruavMessage_CAPABILITY_RESULT = 6544;
+const TYPE_AndruavMessage_MODULE_STATE = 6545;
 
 const TYPE_AndruavMessage_DUMMY = 9999;
 const TYPE_AndruavMessage_USER_RANGE_START = 80000;
@@ -411,6 +431,11 @@ module.exports = {
     TYPE_AndruavMessage_Viewlink_ACTION,
     TYPE_AndruavMessage_Viewlink_STATUS,
     TYPE_AndruavMessage_DEPilot_Control,
+    TYPE_AndruavMessage_DE_Package_Upload,
+    TYPE_AndruavMessage_DE_Supervisor_Action,
+    TYPE_AndruavMessage_DE_Supervisor_Status,
+    TYPE_AndruavMessage_DE_Supervisor_Journal,
+    TYPE_AndruavMessage_UNIT_CAPABILITIES,
     TYPE_AndruavMessage_LightTelemetry,
     TYPE_AndruavMessage_ServoChannel,
     TYPE_AndruavMessage_MAVLINK,
@@ -438,6 +463,13 @@ module.exports = {
     TYPE_AndruavMessage_CONFIG_ACTION,
     TYPE_AndruavMessage_CONFIG_STATUS,
     TYPE_AndruavMessage_MAVLINK_EVENTS,
+    TYPE_AndruavMessage_CAMERA_OVERLAY_ACTION,
+    TYPE_AndruavMessage_NAV_ADAPTER_ACTION,
+    TYPE_AndruavMessage_NAV_ADAPTER_STATUS,
+    TYPE_AndruavMessage_MODULE_CAPABILITIES,
+    TYPE_AndruavMessage_CAPABILITY_INVOKE,
+    TYPE_AndruavMessage_CAPABILITY_RESULT,
+    TYPE_AndruavMessage_MODULE_STATE,
     TYPE_AndruavMessage_DUMMY,
     TYPE_AndruavMessage_USER_RANGE_START,
     TYPE_AndruavMessage_USER_RANGE_END,

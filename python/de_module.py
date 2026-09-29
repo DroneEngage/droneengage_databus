@@ -3,16 +3,19 @@
 import json
 import time
 import threading
+from collections import OrderedDict
 from enum import Enum
 
 try:
     from .colors import *
     from .messages import *
     from .udpClient import *
+    from . import cap_schema
 except ImportError:
     from colors import *
     from messages import *
     from udpClient import *
+    import cap_schema
 
 
 import json
@@ -67,6 +70,16 @@ class CModule(object):
         self.m_hardware_serial_type = 0
         self.m_instance_time_stamp = time.time()
         self.m_lock = threading.RLock()
+        # Phase-3 capability helper state
+        self.m_capability_adverts = []      # raw strings, as sent
+        self.m_capability_parsed = []       # parsed, same order
+        self.m_capability_hash = ""
+        self.m_on_invoke = None
+        self.m_capabilities_sent = False
+        self.m_invoke_results = OrderedDict()  # id -> result, last 64 kept
+        self.m_invoke_inflight = set()
+        self.m_cap_lock = threading.Lock()
+        self.m_event_counter = 0
 
     def init(self, target_ip, broadcasts_port, host, listening_port, chunk_size,):
         # UDP Server
@@ -167,6 +180,11 @@ class CModule(object):
     def forwardMSG(self, message, datalength):
         self.sendMSG(message, datalength)
 
+    def appendExtraField(self, name, ms):
+        """Extra fields merged into the module ID message by createJSONID.
+        Set before init()/createJSONID, or call createJSONID again."""
+        self.m_stdinValues[name] = ms
+
     def onReceive(self, message, len):
         """
             This function is called from udpClient when a complete message has been received.
@@ -216,10 +234,25 @@ class CModule(object):
                         print(SUCCESS_CONSOLE_BOLD_TEXT + " ** Communicator Server Found: " + SUCCESS_CONSOLE_TEXT +  "m_party_id(" + INFO_CONSOLE_TEXT + str(self.m_party_id) + SUCCESS_CONSOLE_TEXT + ") m_group_id(" + INFO_CONSOLE_TEXT + str(self.m_group_id) + SUCCESS_CONSOLE_TEXT + ")" + NORMAL_CONSOLE_TEXT)
                         self.createJSONID(False)
                         self.m_FirstReceived = True
+                        # Phase-3: publish the advert once on registration
+                        if not self.m_capabilities_sent and self.m_capability_adverts:
+                            self.m_capabilities_sent = True
+                            self._send_capabilities()
 
                     if self.m_OnReceive:
                         self.m_OnReceive(message, len, jMsg)
 
+                    return
+
+                elif message_type == TYPE_AndruavMessage_MODULE_CAPABILITIES:
+                    # de_comm asking for the advert (P3-01). Helper-owned:
+                    # not forwarded to the module's m_OnReceive.
+                    if cmd.get("r"):
+                        self._send_capabilities()
+                    return
+
+                elif message_type == TYPE_AndruavMessage_CAPABILITY_INVOKE:
+                    self._handle_invoke(cmd)
                     return
 
                 elif message_type == TYPE_AndruavMessage_DUMMY:
@@ -270,3 +303,176 @@ class CModule(object):
         
         ## Store the message into cUDPClient
         self.cUDPClient.setJsonId(json.dumps(json_msg))
+
+
+    # ------------------------------------------------------------------
+    # Phase-3 capability advert helpers (de.cap/1)
+    # ------------------------------------------------------------------
+
+    def _cap_add_to_filter(self, msg_id):
+        if not isinstance(self.m_message_filter, list):
+            self.m_message_filter = []
+        if msg_id not in self.m_message_filter:
+            self.m_message_filter.append(msg_id)
+
+    def set_capabilities(self, adverts):
+        """Register this module's de.cap/1 advert(s) - one per namespace.
+        Validates each advert, derives the "ch" hash carried in the module
+        ID message, and subscribes MODULE_CAPABILITIES / CAPABILITY_INVOKE.
+        Returns False (+ log) when any advert fails validation."""
+        strings, parsed = cap_schema.cap_normalize_adverts(adverts)
+        for s, a in zip(strings, parsed):
+            if len(s.encode("utf-8")) > cap_schema.CAP_ADVERT_MAX_BYTES:
+                print(f"set_capabilities: advert exceeds {cap_schema.CAP_ADVERT_MAX_BYTES} bytes")
+                return False
+            err = cap_schema.cap_validate_advert(a)
+            if err:
+                print(f"set_capabilities: invalid advert: {err}")
+                return False
+
+        with self.m_cap_lock:
+            self.m_capability_adverts = strings
+            self.m_capability_parsed = parsed
+            self.m_capability_hash = cap_schema.cap_advert_hash(strings)
+
+        # the ID message only carries the hash; the full adverts go on 6542
+        self.appendExtraField("ch", self.m_capability_hash)
+
+        self._cap_add_to_filter(TYPE_AndruavMessage_MODULE_CAPABILITIES)
+        self._cap_add_to_filter(TYPE_AndruavMessage_CAPABILITY_INVOKE)
+
+        if self.cUDPClient is not None:
+            self.createJSONID(False)
+
+        # registered already (party known)? send the advert now - the normal
+        # path sends it once when the first ID reply arrives
+        if self.m_party_id and not self.m_capabilities_sent:
+            self.m_capabilities_sent = True
+            self._send_capabilities()
+
+        return True
+
+    def on_invoke(self, handler):
+        """Register the action handler: handler(ns, act, params) ->
+        (data, err). Params arrive validated (defaults filled). Results are
+        idempotent: a repeated invoke id replays the cached result."""
+        with self.m_cap_lock:
+            self.m_on_invoke = handler
+
+    def publish_state(self, ns, changed, full=False):
+        """Publish changed state keys (MODULE_STATE 6545, intermodule)."""
+        msg = {"ns": ns, "s": changed}
+        if full:
+            msg["full"] = True
+        self.sendJMSG("", msg, TYPE_AndruavMessage_MODULE_STATE, True)
+
+    def fire_event(self, ns, ev, payload):
+        """Fire "<ns>.<ev>" as Sync_EventFire d, ed=payload, fresh nonce n,
+        no scope - intermodule only."""
+        self.m_event_counter += 1
+        nonce = f"{int(time.time() * 1000)}-{self.m_event_counter}"
+        msg = {"d": f"{ns}.{ev}", "ed": payload, "n": nonce}
+        self.sendJMSG("", msg, TYPE_AndruavMessage_Sync_EventFire, True)
+
+    def _send_capabilities(self):
+        msg = {"caps": list(self.m_capability_adverts), "ch": self.m_capability_hash}
+        self.sendJMSG("", msg, TYPE_AndruavMessage_MODULE_CAPABILITIES, True)
+
+    def _send_invoke_result(self, result):
+        self.sendJMSG("", result, TYPE_AndruavMessage_CAPABILITY_RESULT, True)
+
+    def _cache_invoke_result(self, id_, result):
+        with self.m_cap_lock:
+            self.m_invoke_results[id_] = result
+            self.m_invoke_results.move_to_end(id_)
+            while len(self.m_invoke_results) > 64:
+                self.m_invoke_results.popitem(last=False)
+
+    def _handle_invoke(self, cmd):
+        """CAPABILITY_INVOKE {id, ns, act, p, dl}. Idempotent by "id"."""
+        id_ = cmd.get("id", "")
+        ns = cmd.get("ns", "")
+        act = cmd.get("act", "")
+        with_ = cmd.get("p") if isinstance(cmd.get("p"), dict) else {}
+        dl = cmd.get("dl", 10)
+        if not isinstance(dl, (int, float)) or dl <= 0:
+            dl = 10
+
+        if not id_:
+            return
+
+        with self.m_cap_lock:
+            if id_ in self.m_invoke_results:
+                # idempotent replay - never run the handler twice
+                self._send_invoke_result(self.m_invoke_results[id_])
+                return
+            if id_ in self.m_invoke_inflight:
+                return
+            self.m_invoke_inflight.add(id_)
+
+        def fail(err):
+            with self.m_cap_lock:
+                self.m_invoke_inflight.discard(id_)
+            result = {"id": id_, "ok": False, "err": err}
+            self._cache_invoke_result(id_, result)
+            self._send_invoke_result(result)
+
+        # resolve "<ns>.<act>" in the adverts
+        action = None
+        with self.m_cap_lock:
+            for advert in self.m_capability_parsed:
+                if advert.get("ns") == ns:
+                    action = advert.get("actions", {}).get(act)
+                    break
+            handler = self.m_on_invoke
+
+        if action is None:
+            fail(f"unknown action {ns}.{act}")
+            return
+
+        filled = {}
+        errors = cap_schema.cap_check_params(action.get("params", {}), with_, filled)
+        if errors:
+            fail("invalid params: " + "; ".join(errors))
+            return
+
+        if handler is None:
+            fail("no invoke handler")
+            return
+
+        def run_handler(holder):
+            try:
+                data, err = handler(ns, act, filled)
+                res = {"ok": not err}
+                if err:
+                    res["err"] = err
+                else:
+                    res["data"] = data
+            except Exception as e:
+                res = {"ok": False, "err": f"handler exception: {e}"}
+            holder["res"] = res
+
+        def manager():
+            holder = {}
+            worker = threading.Thread(target=run_handler, args=(holder,), daemon=True)
+            worker.start()
+            worker.join(dl)
+            if worker.is_alive():
+                # deadline passed - the handler keeps running; its late
+                # result is dropped and logged
+                with self.m_cap_lock:
+                    self.m_invoke_inflight.discard(id_)
+                result = {"id": id_, "ok": False, "err": "timeout"}
+                self._cache_invoke_result(id_, result)
+                self._send_invoke_result(result)
+                worker.join()
+                print(f"capability invoke {id_} ({ns}.{act}) finished after its deadline - result dropped")
+            else:
+                result = holder.get("res", {"ok": False, "err": "handler failed"})
+                result["id"] = id_
+                with self.m_cap_lock:
+                    self.m_invoke_inflight.discard(id_)
+                self._cache_invoke_result(id_, result)
+                self._send_invoke_result(result)
+
+        threading.Thread(target=manager, daemon=True).start()

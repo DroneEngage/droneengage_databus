@@ -43,6 +43,29 @@ class CFacade_Base {
 
         this.m_module.sendJMSG(target_party_id, message, TYPE_AndruavMessage_CONFIG_STATUS, false);
     }
+
+    // Phase-3 capability advert helpers - pass-throughs to CModule.
+
+    /** Register de.cap/1 advert(s); sets the ID "ch" hash and the
+     * MODULE_CAPABILITIES / CAPABILITY_INVOKE filter entries. */
+    setCapabilities(adverts) {
+        return this.m_module.setCapabilities(adverts);
+    }
+
+    /** handler(ns, act, params) -> {data, err}. Idempotent by invoke id. */
+    onInvoke(handler) {
+        this.m_module.onInvoke(handler);
+    }
+
+    /** MODULE_STATE 6545: changed keys (or a full snapshot). */
+    publishState(ns, changed, full = false) {
+        this.m_module.publishState(ns, changed, full);
+    }
+
+    /** Sync_EventFire d="<ns>.<ev>", ed=payload, fresh nonce. */
+    fireEvent(ns, ev, payload) {
+        this.m_module.fireEvent(ns, ev, payload);
+    }
 }
 
 class MyFacade extends CFacade_Base {

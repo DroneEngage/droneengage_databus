@@ -134,6 +134,15 @@ TYPE_AndruavMessage_Viewlink_ACTION             = 1079
 TYPE_AndruavMessage_Viewlink_STATUS             = 1080
 TYPE_AndruavMessage_DEPilot_Control             = 1081
 
+# Phase 2 - Mission Supervisor (GCS <-> de_comm)
+TYPE_AndruavMessage_DE_Package_Upload           = 1085
+TYPE_AndruavMessage_DE_Supervisor_Action        = 1086
+TYPE_AndruavMessage_DE_Supervisor_Status        = 1087
+TYPE_AndruavMessage_DE_Supervisor_Journal       = 1088
+
+# Phase 3 - unit capability registry view (de_comm <-> GCS)
+TYPE_AndruavMessage_UNIT_CAPABILITIES           = 1089
+
 TYPE_AndruavMessage_LightTelemetry              = 2022
 
 TYPE_AndruavMessage_ServoChannel                = 6001  # OBSOLETE
@@ -172,6 +181,17 @@ TYPE_AndruavMessage_CONFIG_ACTION                = 6525
 TYPE_AndruavMessage_CONFIG_STATUS                = 6526
 
 TYPE_AndruavMessage_MAVLINK_EVENTS               = 6527
+
+# Phase 2 - nav adapter (de_comm <-> de_mavlink, intermodule only)
+TYPE_AndruavMessage_CAMERA_OVERLAY_ACTION        = 6539
+TYPE_AndruavMessage_NAV_ADAPTER_ACTION           = 6540
+TYPE_AndruavMessage_NAV_ADAPTER_STATUS           = 6541
+
+# Phase 3 - capability adverts / invoke / state (intermodule only)
+TYPE_AndruavMessage_MODULE_CAPABILITIES          = 6542
+TYPE_AndruavMessage_CAPABILITY_INVOKE            = 6543
+TYPE_AndruavMessage_CAPABILITY_RESULT            = 6544
+TYPE_AndruavMessage_MODULE_STATE                 = 6545
 
 TYPE_AndruavMessage_DUMMY                       = 9999
 TYPE_AndruavMessage_USER_RANGE_START            = 80000

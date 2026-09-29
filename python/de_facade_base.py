@@ -47,6 +47,25 @@ class CFacade_Base:
 
         self.m_module.sendJMSG(target_party_id, message, TYPE_AndruavMessage_CONFIG_STATUS, False)
 
+    # Phase-3 capability advert helpers - pass-throughs to CModule.
+
+    def set_capabilities(self, adverts):
+        """Register de.cap/1 advert(s); sets the ID "ch" hash and the
+        MODULE_CAPABILITIES / CAPABILITY_INVOKE filter entries."""
+        return self.m_module.set_capabilities(adverts)
+
+    def on_invoke(self, handler):
+        """handler(ns, act, params) -> (data, err). Idempotent by invoke id."""
+        self.m_module.on_invoke(handler)
+
+    def publish_state(self, ns, changed, full=False):
+        """MODULE_STATE 6545: changed keys (or a full snapshot)."""
+        self.m_module.publish_state(ns, changed, full)
+
+    def fire_event(self, ns, ev, payload):
+        """Sync_EventFire d="<ns>.<ev>", ed=payload, fresh nonce."""
+        self.m_module.fire_event(ns, ev, payload)
+
 class MyFacade(CFacade_Base):
     def __init__(self, m_module):
         super().__init__(m_module)
