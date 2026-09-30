@@ -44,6 +44,9 @@ MODULE_CLASS_VIEWLINK                   = "vlk"
 HARDWARE_TYPE_UNDEFINED = 0
 HARDWARE_TYPE_CPU = 1
 
+DEFAULT_UDP_DATABUS_PACKET_SIZE = 8192
+SAFE_REMOTE_UDP_PAYLOAD = 1472
+
 class CModule(object):
 
     _instance = None
@@ -82,6 +85,17 @@ class CModule(object):
         self.m_event_counter = 0
 
     def init(self, target_ip, broadcasts_port, host, listening_port, chunk_size,):
+        # chunk_size <= 0: auto-detect like the C++ CModule - loopback uses
+        # the full default, other targets are capped at
+        # SAFE_REMOTE_UDP_PAYLOAD to avoid IP fragmentation.
+        if chunk_size <= 0:
+            if target_ip in ("127.0.0.1", "::1", "localhost"):
+                chunk_size = DEFAULT_UDP_DATABUS_PACKET_SIZE
+            else:
+                chunk_size = SAFE_REMOTE_UDP_PAYLOAD
+            print(INFO_CONSOLE_TEXT + "Auto chunk size: " + str(chunk_size)
+                  + " (target " + target_ip + ")" + NORMAL_CONSOLE_TEXT)
+
         # UDP Server
         self.cUDPClient = CUDPClient()
         self.cUDPClient.init(target_ip, broadcasts_port, host, listening_port, chunk_size, self.onReceive)

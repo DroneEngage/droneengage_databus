@@ -160,6 +160,8 @@ TYPE_AndruavMessage_Communication_Line_Status   = 6510
 
 TYPE_AndruavMessage_SOUND_TEXT_TO_SPEECH        = 6511
 TYPE_AndruavMessage_SOUND_PLAY_FILE             = 6512
+# sound file library {T:[{n,f}], R}; reply to RemoteExecute {C: SOUND_LIST}
+TYPE_AndruavMessage_SOUND_LIST                  = 6530
 
 TYPE_AndruavMessage_SDR_ACTION                  = 6514
 TYPE_AndruavMessage_SDR_REMOTE_EXECUTE          = 6515
