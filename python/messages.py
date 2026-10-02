@@ -184,6 +184,8 @@ TYPE_AndruavMessage_CONFIG_STATUS                = 6526
 
 TYPE_AndruavMessage_MAVLINK_EVENTS               = 6527
 
+# 6528-6529 reserved for IR_CAMERA_MI48_* (de_comm, to be reconciled later)
+
 # Phase 2 - nav adapter (de_comm <-> de_mavlink, intermodule only)
 TYPE_AndruavMessage_CAMERA_OVERLAY_ACTION        = 6539
 TYPE_AndruavMessage_NAV_ADAPTER_ACTION           = 6540
@@ -249,8 +251,8 @@ TYPE_AndruavMessage_PRECLAND_STATUS = 6538
 # PRECLAND_ACTION codes
 PRECLAND_ACTION_DISABLE = 0
 PRECLAND_ACTION_ENABLE = 1
-PRECLAND_ACTION_SET_TARGET = 2
-PRECLAND_ACTION_SELFTEST = 3
+PRECLAND_ACTION_SET_TARGET = 2   # uses field b (target_num)
+PRECLAND_ACTION_SELFTEST = 3   # validate camera.yaml + layout, report via STATUS
 PRECLAND_ACTION_CALIBRATE = 4
 PRECLAND_ACTION_CALIBRATE_CANCEL = 5
 
@@ -265,8 +267,8 @@ PRECLAND_CALIB_STATUS_FAILED = 4
 PRECLAND_STATUS_DISABLED = 0
 PRECLAND_STATUS_SEARCHING = 1
 PRECLAND_STATUS_LOCKED = 2
-PRECLAND_STATUS_DEGRADED = 3
-PRECLAND_STATUS_ERROR = 4
+PRECLAND_STATUS_DEGRADED = 3   # detecting, but gated (RMSE/stale)
+PRECLAND_STATUS_ERROR = 4   # no camera / no camera.yaml / bad layout
 
 # PRECLAND_REASON codes
 PRECLAND_REASON_NOMINAL = 0
