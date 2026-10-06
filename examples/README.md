@@ -8,7 +8,7 @@ specific pattern of message exchange.
 
 - A running **de_comm** instance (default port `60000`).
   ```
-  cd drone_engage_communication_pro
+  cd droneengage_communication_pro
   ./bin/de_comm
   ```
 
