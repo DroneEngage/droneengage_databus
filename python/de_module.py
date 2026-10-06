@@ -382,11 +382,14 @@ class CModule(object):
 
     def fire_event(self, ns, ev, payload):
         """Fire "<ns>.<ev>" as Sync_EventFire d, ed=payload, fresh nonce n,
-        no scope - intermodule only."""
+        no scope - intermodule only. Returns the nonce sent (modules that
+        consume their own namespace's events record it in a self-echo
+        ring - playbook 4.3)."""
         self.m_event_counter += 1
         nonce = f"{int(time.time() * 1000)}-{self.m_event_counter}"
         msg = {"d": f"{ns}.{ev}", "ed": payload, "n": nonce}
         self.sendJMSG("", msg, TYPE_AndruavMessage_Sync_EventFire, True)
+        return nonce
 
     def _send_capabilities(self):
         msg = {"caps": list(self.m_capability_adverts), "ch": self.m_capability_hash}
