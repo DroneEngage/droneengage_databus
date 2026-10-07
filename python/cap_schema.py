@@ -215,6 +215,11 @@ def cap_validate_advert(advert):
             if "deprecated_alias" in act and not isinstance(
                     act["deprecated_alias"], str):
                 return f"{path}: 'deprecated_alias' must be a string"
+            # TASK-PF-01: "claim" narrows a sensor-lane claim from the
+            # whole namespace to this action only ("action"); absent or
+            # "ns" keeps the namespace-wide behaviour
+            if "claim" in act and act["claim"] not in ("ns", "action"):
+                return f"{path}: 'claim' must be \"ns\" or \"action\""
             if "params" in act:
                 r = _validate_param_map(act["params"], f"{path}.params")
                 if r:

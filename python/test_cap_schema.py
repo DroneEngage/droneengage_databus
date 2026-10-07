@@ -1,5 +1,6 @@
 """
-de.cap/1 advert validator tests (TASK-PF-02 resources/event_patterns).
+de.cap/1 advert validator tests (TASK-PF-02 resources/event_patterns,
+TASK-PF-01 action "claim").
 Run: python3 -m unittest test_cap_schema -v   (from de_databus/python/)
 """
 import copy
@@ -172,6 +173,25 @@ class TestMatchEventPattern(unittest.TestCase):
         a = copy.deepcopy(PF02_ADVERT)
         a["resources"] = 5
         self.assertIsNone(cap_match_event_pattern(a, "led", "went_on", "fact"))
+
+
+class TestActionClaim(unittest.TestCase):
+    """TASK-PF-01: an action may carry "claim": "ns"|"action"."""
+
+    def test_claim_spellings_accepted(self):
+        a = copy.deepcopy(PF02_ADVERT)
+        a["actions"]["write"]["claim"] = "ns"
+        a["actions"]["read"]["claim"] = "action"
+        self.assertEqual(cap_validate_advert(a), "")
+
+    def test_bad_claim_rejected(self):
+        for bad in ("pin", 1, True, None, ["action"], {"c": "action"}):
+            a = copy.deepcopy(PF02_ADVERT)
+            a["actions"]["read"]["claim"] = bad
+            self.assertNotEqual(cap_validate_advert(a), "", repr(bad))
+
+    def test_old_advert_unchanged(self):
+        self.assertEqual(cap_validate_advert(copy.deepcopy(PRE_PF02_ADVERT)), "")
 
 
 if __name__ == "__main__":
