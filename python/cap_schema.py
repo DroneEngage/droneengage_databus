@@ -240,7 +240,87 @@ def cap_validate_advert(advert):
         if r:
             return r
 
+    # TASK-PF-02: the event surfaces of dynamic per-resource names
+    # "<ns>.<key>.<verb>". Both keys are additive: pre-PF-02 validators
+    # ignore unknown top-level keys, so a PF-02 advert still validates
+    # (and is forwarded verbatim) by an old de_comm.
+
+    resources = advert.get("resources")
+    if resources is not None:
+        if not isinstance(resources, dict):
+            return "'resources' must be an object"
+        for rname, cls in resources.items():
+            if not cap_is_valid_name(rname):
+                return f"resources: bad resource name '{rname}'"
+            if not isinstance(cls, str) or not cap_is_valid_name(cls):
+                return f"resources.{rname}: bad class name"
+
+    patterns = advert.get("event_patterns")
+    if patterns is not None:
+        if not isinstance(patterns, dict):
+            return "'event_patterns' must be an object"
+        for key, pat in patterns.items():
+            path = f"event_patterns.{key}"
+            # keys are exactly "*.<verb>" with <verb> a cap name
+            if (not isinstance(key, str) or len(key) < 3
+                    or key[0] != "*" or key[1] != "."
+                    or not cap_is_valid_name(key[2:])):
+                return f"{path}: pattern keys must be '*.<verb>'"
+            if not isinstance(pat, dict):
+                return f"{path} must be an object"
+            if "kind" in pat and pat["kind"] not in ("fact", "command"):
+                return f"{path}: 'kind' must be 'fact' or 'command'"
+            if "res" in pat:
+                res = pat["res"]
+                if not isinstance(res, list):
+                    return f"{path}: 'res' must be an array"
+                for cls in res:
+                    if not isinstance(cls, str) or not cap_is_valid_name(cls):
+                        return f"{path}: 'res' entries must be class names"
+            if "desc" in pat and not isinstance(pat["desc"], str):
+                return f"{path}: 'desc' must be a string"
+            if "payload" in pat:
+                r = _validate_param_map(pat["payload"], f"{path}.payload")
+                if r:
+                    return r
+
     return ""
+
+
+def cap_match_event_pattern(advert, key, verb, kind):
+    """Match a dynamic per-resource name against the advert's
+    "event_patterns" + "resources" (TASK-PF-02). A name
+    "<ns>.<key>.<verb>" matches when the advert has a "*.<verb>" pattern
+    of the given kind ("fact" or "command") and - when "resources" is
+    present - it lists `key` with a class allowed by the pattern's "res"
+    (absent "res" = every class; absent "resources" = key unchecked).
+    Pure: no validation; the caller validates the advert first.
+    Returns the pattern dict, or None."""
+    if not isinstance(advert, dict):
+        return None
+    patterns = advert.get("event_patterns")
+    if not isinstance(patterns, dict):
+        return None
+    pat = patterns.get("*." + verb)
+    if not isinstance(pat, dict):
+        return None
+    if pat.get("kind", "fact") != kind:
+        return None
+
+    # the resource check applies only when the advert lists resources:
+    # without it the key cannot be class-checked and the pattern wins
+    resources = advert.get("resources")
+    if resources is not None:
+        if not isinstance(resources, dict):
+            return None
+        cls = resources.get(key)
+        if not isinstance(cls, str):
+            return None
+        res = pat.get("res")
+        if isinstance(res, list) and cls not in res:
+            return None
+
+    return pat
 
 
 def cap_find_action(advert, act):
