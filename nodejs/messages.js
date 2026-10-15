@@ -150,7 +150,6 @@ const TYPE_AndruavMessage_Ping_Unit = 1073;
 const TYPE_AndruavMessage_Upload_DE_Mission = 1075;
 const TYPE_AndruavMessage_AI_Recognition_ACTION = 1076;
 const TYPE_AndruavMessage_AI_Recognition_STATUS = 1077;
-const TYPE_AndruavMessage_AI_Recognition_TargetLocation = 1078;
 const TYPE_AndruavMessage_Viewlink_ACTION = 1079;
 const TYPE_AndruavMessage_Viewlink_STATUS = 1080;
 const TYPE_AndruavMessage_DEPilot_Control = 1081;
@@ -215,6 +214,9 @@ const TYPE_AndruavMessage_MODULE_CAPABILITIES = 6542;
 const TYPE_AndruavMessage_CAPABILITY_INVOKE = 6543;
 const TYPE_AndruavMessage_CAPABILITY_RESULT = 6544;
 const TYPE_AndruavMessage_MODULE_STATE = 6545;
+
+// per-frame AI observations (perceiver -> de_comm, intermodule only)
+const TYPE_AndruavMessage_AI_OBSERVATIONS = 6546;
 
 const TYPE_AndruavMessage_DUMMY = 9999;
 const TYPE_AndruavMessage_USER_RANGE_START = 80000;
@@ -429,7 +431,6 @@ module.exports = {
     TYPE_AndruavMessage_Upload_DE_Mission,
     TYPE_AndruavMessage_AI_Recognition_ACTION,
     TYPE_AndruavMessage_AI_Recognition_STATUS,
-    TYPE_AndruavMessage_AI_Recognition_TargetLocation,
     TYPE_AndruavMessage_Viewlink_ACTION,
     TYPE_AndruavMessage_Viewlink_STATUS,
     TYPE_AndruavMessage_DEPilot_Control,
@@ -473,6 +474,7 @@ module.exports = {
     TYPE_AndruavMessage_CAPABILITY_INVOKE,
     TYPE_AndruavMessage_CAPABILITY_RESULT,
     TYPE_AndruavMessage_MODULE_STATE,
+    TYPE_AndruavMessage_AI_OBSERVATIONS,
     TYPE_AndruavMessage_DUMMY,
     TYPE_AndruavMessage_USER_RANGE_START,
     TYPE_AndruavMessage_USER_RANGE_END,

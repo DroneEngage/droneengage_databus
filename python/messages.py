@@ -129,7 +129,6 @@ TYPE_AndruavMessage_Ping_Unit                   = 1073
 TYPE_AndruavMessage_Upload_DE_Mission           = 1075
 TYPE_AndruavMessage_AI_Recognition_ACTION       = 1076
 TYPE_AndruavMessage_AI_Recognition_STATUS       = 1077
-TYPE_AndruavMessage_AI_Recognition_TargetLocation = 1078
 TYPE_AndruavMessage_Viewlink_ACTION             = 1079
 TYPE_AndruavMessage_Viewlink_STATUS             = 1080
 TYPE_AndruavMessage_DEPilot_Control             = 1081
@@ -196,6 +195,9 @@ TYPE_AndruavMessage_MODULE_CAPABILITIES          = 6542
 TYPE_AndruavMessage_CAPABILITY_INVOKE            = 6543
 TYPE_AndruavMessage_CAPABILITY_RESULT            = 6544
 TYPE_AndruavMessage_MODULE_STATE                 = 6545
+
+# per-frame AI observations (perceiver -> de_comm, intermodule only)
+TYPE_AndruavMessage_AI_OBSERVATIONS              = 6546
 
 TYPE_AndruavMessage_DUMMY                       = 9999
 TYPE_AndruavMessage_USER_RANGE_START            = 80000
