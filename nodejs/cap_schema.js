@@ -193,6 +193,11 @@ function capValidateAdvert(advert) {
                 return `${path}: 'timeout_s' must be a positive number`;
             if ('deprecated_alias' in act && typeof act.deprecated_alias !== 'string')
                 return `${path}: 'deprecated_alias' must be a string`;
+            // TASK-PF-01: "claim" narrows a sensor-lane claim from the
+            // whole namespace to this action only ("action"); absent or
+            // "ns" keeps the namespace-wide behaviour
+            if ('claim' in act && act.claim !== 'ns' && act.claim !== 'action')
+                return `${path}: 'claim' must be "ns" or "action"`;
             if ('params' in act) {
                 const r = validateParamMap(act.params, `${path}.params`);
                 if (r) return r;
@@ -219,6 +224,54 @@ function capValidateAdvert(advert) {
         if (r) return r;
     }
 
+    // TASK-PF-02: the event surfaces of dynamic per-resource names
+    // "<ns>.<key>.<verb>". Both keys are additive: pre-PF-02 validators
+    // ignore unknown top-level keys, so a PF-02 advert still validates
+    // (and is forwarded verbatim) by an old de_comm.
+
+    if (advert.resources !== undefined) {
+        const resources = advert.resources;
+        if (typeof resources !== 'object' || resources === null || Array.isArray(resources))
+            return "'resources' must be an object";
+        for (const [rname, cls] of Object.entries(resources)) {
+            if (!capIsValidName(rname))
+                return `resources: bad resource name '${rname}'`;
+            if (typeof cls !== 'string' || !capIsValidName(cls))
+                return `resources.${rname}: bad class name`;
+        }
+    }
+
+    if (advert.event_patterns !== undefined) {
+        const patterns = advert.event_patterns;
+        if (typeof patterns !== 'object' || patterns === null || Array.isArray(patterns))
+            return "'event_patterns' must be an object";
+        for (const [key, pat] of Object.entries(patterns)) {
+            const path = `event_patterns.${key}`;
+            // keys are exactly "*.<verb>" with <verb> a cap name
+            if (key.length < 3 || key[0] !== '*' || key[1] !== '.'
+                || !capIsValidName(key.substring(2)))
+                return `${path}: pattern keys must be '*.<verb>'`;
+            if (typeof pat !== 'object' || pat === null || Array.isArray(pat))
+                return `${path} must be an object`;
+            if ('kind' in pat && pat.kind !== 'fact' && pat.kind !== 'command')
+                return `${path}: 'kind' must be 'fact' or 'command'`;
+            if ('res' in pat) {
+                if (!Array.isArray(pat.res))
+                    return `${path}: 'res' must be an array`;
+                for (const cls of pat.res) {
+                    if (typeof cls !== 'string' || !capIsValidName(cls))
+                        return `${path}: 'res' entries must be class names`;
+                }
+            }
+            if ('desc' in pat && typeof pat.desc !== 'string')
+                return `${path}: 'desc' must be a string`;
+            if ('payload' in pat) {
+                const r = validateParamMap(pat.payload, `${path}.payload`);
+                if (r) return r;
+            }
+        }
+    }
+
     return '';
 }
 
@@ -233,6 +286,36 @@ function capFindAction(advert, act) {
         if (a && a.deprecated_alias === act) return a;
     }
     return null;
+}
+
+/** Match a dynamic per-resource name against the advert's
+ * "event_patterns" + "resources" (TASK-PF-02). A name
+ * "<ns>.<key>.<verb>" matches when the advert has a "*.<verb>" pattern
+ * of the given kind ("fact" or "command") and - when "resources" is
+ * present - it lists `key` with a class allowed by the pattern's "res"
+ * (absent "res" = every class; absent "resources" = key unchecked).
+ * Pure: no validation; the caller validates the advert first.
+ * Returns the pattern object, or null. */
+function capMatchEventPattern(advert, key, verb, kind) {
+    if (typeof advert !== 'object' || advert === null) return null;
+    const patterns = advert.event_patterns;
+    if (typeof patterns !== 'object' || patterns === null || Array.isArray(patterns))
+        return null;
+    const pat = patterns['*.' + verb];
+    if (typeof pat !== 'object' || pat === null || Array.isArray(pat)) return null;
+    if ((pat.kind ?? 'fact') !== kind) return null;
+
+    // the resource check applies only when the advert lists resources:
+    // without it the key cannot be class-checked and the pattern wins
+    const resources = advert.resources;
+    if (resources !== undefined && resources !== null) {
+        if (typeof resources !== 'object' || Array.isArray(resources)) return null;
+        const cls = resources[key];
+        if (typeof cls !== 'string') return null;
+        if (Array.isArray(pat.res) && !pat.res.includes(cls)) return null;
+    }
+
+    return pat;
 }
 
 /** current name of action `act` (itself or the action it is an alias of), or null. */
@@ -259,6 +342,7 @@ function capNormalizeAdverts(adverts) {
 module.exports = {
     capFindAction,
     capCanonicalAction,
+    capMatchEventPattern,
     CAP_SCHEMA_ID,
     CAP_ADVERT_MAX_BYTES,
     CAP_NAME_MAX_LEN,
