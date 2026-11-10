@@ -70,6 +70,8 @@ TYPE_AndruavSystem_LocalServer = 9009
 TYPE_AndruavModule_ID = 9100
 TYPE_AndruavModule_RemoteExecute = 9101
 TYPE_AndruavModule_Location_Info = 9102
+# GNSS fix to de_mavlink for GPS_INPUT (intermodule only, MV-0023)
+TYPE_AndruavModule_GNSS_Fix = 9103
 
 # Andruav Messages
 TYPE_AndruavMessage_GPS = 1002
@@ -198,6 +200,10 @@ TYPE_AndruavMessage_MODULE_STATE                 = 6545
 
 # per-frame AI observations (perceiver -> de_comm, intermodule only)
 TYPE_AndruavMessage_AI_OBSERVATIONS              = 6546
+
+# GNSS / RTCM injection (MV-0023): binary RTCM3 to de_mavlink, injection state
+TYPE_AndruavMessage_RTCM_DATA                    = 6548
+TYPE_AndruavMessage_GNSS_INJECT_STATUS           = 6549
 
 TYPE_AndruavMessage_DUMMY                       = 9999
 TYPE_AndruavMessage_USER_RANGE_START            = 80000
