@@ -218,6 +218,10 @@ const TYPE_AndruavMessage_MODULE_STATE = 6545;
 // per-frame AI observations (perceiver -> de_comm, intermodule only)
 const TYPE_AndruavMessage_AI_OBSERVATIONS = 6546;
 
+// GNSS / RTCM injection: binary RTCM3 to de_mavlink, injection state
+const TYPE_AndruavMessage_RTCM_DATA = 6548;
+const TYPE_AndruavMessage_GNSS_INJECT_STATUS = 6549;
+
 const TYPE_AndruavMessage_DUMMY = 9999;
 const TYPE_AndruavMessage_USER_RANGE_START = 80000;
 const TYPE_AndruavMessage_USER_RANGE_END = 90000;
@@ -475,6 +479,8 @@ module.exports = {
     TYPE_AndruavMessage_CAPABILITY_RESULT,
     TYPE_AndruavMessage_MODULE_STATE,
     TYPE_AndruavMessage_AI_OBSERVATIONS,
+    TYPE_AndruavMessage_RTCM_DATA,
+    TYPE_AndruavMessage_GNSS_INJECT_STATUS,
     TYPE_AndruavMessage_DUMMY,
     TYPE_AndruavMessage_USER_RANGE_START,
     TYPE_AndruavMessage_USER_RANGE_END,
