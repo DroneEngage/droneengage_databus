@@ -43,6 +43,7 @@ const MESSAGE_FILTER = [
 
 let shutdownRequested = false;
 let intervalId = null;
+let cleanupPromise = null;
 
 // Signal handlers for graceful shutdown
 process.on('SIGINT', () => {
@@ -64,16 +65,20 @@ process.on('SIGTERM', () => {
 });
 
 function cleanupAndExit() {
-    console.log(`${INFO_CONSOLE_TEXT}Cleaning up resources...${NORMAL_CONSOLE_TEXT}`);
-    try {
-        if (cModule && typeof cModule.uninit === 'function') {
-            cModule.uninit();
+    if (cleanupPromise) return;
+
+    cleanupPromise = (async () => {
+        console.log(`${INFO_CONSOLE_TEXT}Cleaning up resources...${NORMAL_CONSOLE_TEXT}`);
+        try {
+            if (cModule && typeof cModule.uninit === 'function') {
+                await cModule.uninit();
+            }
+        } catch (error) {
+            console.error(`${ERROR_CONSOLE_TEXT}Error during cleanup: ${error.message}${NORMAL_CONSOLE_TEXT}`);
         }
-    } catch (error) {
-        console.error(`${ERROR_CONSOLE_TEXT}Error during cleanup: ${error.message}${NORMAL_CONSOLE_TEXT}`);
-    }
-    console.log(`${SUCCESS_CONSOLE_BOLD_TEXT}Client Module EXIT${NORMAL_CONSOLE_TEXT}`);
-    process.exit(0);
+        console.log(`${SUCCESS_CONSOLE_BOLD_TEXT}Client Module EXIT${NORMAL_CONSOLE_TEXT}`);
+        process.exit(0);
+    })();
 }
 
 const cModule = new CModule();

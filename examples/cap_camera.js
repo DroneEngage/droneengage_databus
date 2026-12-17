@@ -66,6 +66,8 @@ const cModule = new CModule();
 const facade  = new CFacade_Base(cModule);
 let exit_me = false;
 let recording = false;
+let stateTimer = null;
+let shutdownPromise = null;
 
 function generateRandomModuleId() {
     return Array.from({ length: 12 }, () => Math.floor(Math.random() * 10)).join('');
@@ -97,9 +99,14 @@ function onMessage(message, len, jMsg) {
 
 function main() {
     const shutdown = () => {
-        cModule.uninit();
-        console.log(SUCCESS_CONSOLE_BOLD_TEXT + "Capability Camera EXIT" + NORMAL_CONSOLE_TEXT);
-        process.exit(0);
+        if (shutdownPromise) return;
+
+        shutdownPromise = (async () => {
+            if (stateTimer) clearInterval(stateTimer);
+            await cModule.uninit();
+            console.log(SUCCESS_CONSOLE_BOLD_TEXT + "Capability Camera EXIT" + NORMAL_CONSOLE_TEXT);
+            process.exit(0);
+        })();
     };
     process.on('SIGINT', shutdown);
     process.on('SIGTERM', shutdown);
@@ -143,7 +150,7 @@ function main() {
 
     // exercise publish_state at a low rate so the registry delta path can
     // be watched on the GCS
-    setInterval(() => {
+    stateTimer = setInterval(() => {
         facade.publishState("camera", { recording });
     }, 1000);
 }

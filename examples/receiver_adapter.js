@@ -147,8 +147,11 @@ function main() {
     const loop = setInterval(() => {
         if (exitMe) {
             clearInterval(loop);
-            cModule.uninit();
-            process.exit(0);
+            (async () => {
+                await cModule.uninit();
+                process.exit(0);
+            })();
+            return;
         }
 
         console.log('Receiver RUNNING');

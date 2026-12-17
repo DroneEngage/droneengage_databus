@@ -163,9 +163,12 @@ function main() {
     const loop = setInterval(() => {
         if (exitMe) {
             clearInterval(loop);
-            cModule.uninit();
-            console.log(SUCCESS_CONSOLE_BOLD_TEXT + 'EXIT' + NORMAL_CONSOLE_TEXT);
-            process.exit(0);
+            (async () => {
+                await cModule.uninit();
+                console.log(SUCCESS_CONSOLE_BOLD_TEXT + 'EXIT' + NORMAL_CONSOLE_TEXT);
+                process.exit(0);
+            })();
+            return;
         }
         console.log('RUNNING');
     }, 1000);

@@ -2,7 +2,7 @@ const dgram = require('dgram');
 const { EventEmitter } = require('events');
 const AsyncLock = require('async-lock');
 
-const { ANDRUAV_PROTOCOL_TARGET_ID, ANDRUAV_PROTOCOL_MESSAGE_TYPE, ANDRUAV_PROTOCOL_MESSAGE_CMD, INTERMODULE_ROUTING_TYPE, CMD_COMM_SYSTEM, CMD_COMM_GROUP, CMD_COMM_INDIVIDUAL, CMD_TYPE_INTERMODULE, JSON_INTERMODULE_MODULE_KEY, JSON_INTERMODULE_MODULE_ID, JSON_INTERMODULE_MODULE_CLASS, JSON_INTERMODULE_MODULE_MESSAGES_LIST, JSON_INTERMODULE_MODULE_FEATURES, JSON_INTERMODULE_HARDWARE_ID, JSON_INTERMODULE_HARDWARE_TYPE, JSON_INTERMODULE_VERSION, JSON_INTERMODULE_RESEND, JSON_INTERMODULE_TIMESTAMP_INSTANCE, JSON_INTERMODULE_PARTY_RECORD, TYPE_AndruavModule_ID, TYPE_AndruavMessage_DUMMY, TYPE_AndruavMessage_Sync_EventFire, TYPE_AndruavMessage_MODULE_CAPABILITIES, TYPE_AndruavMessage_CAPABILITY_INVOKE, TYPE_AndruavMessage_CAPABILITY_RESULT, TYPE_AndruavMessage_MODULE_STATE, ANDRUAV_PROTOCOL_SENDER_COMM_SERVER, ANDRUAV_PROTOCOL_SENDER, ANDRUAV_PROTOCOL_GROUP_ID } = require('./messages.js');
+const { ANDRUAV_PROTOCOL_TARGET_ID, ANDRUAV_PROTOCOL_MESSAGE_TYPE, ANDRUAV_PROTOCOL_MESSAGE_CMD, INTERMODULE_ROUTING_TYPE, CMD_COMM_SYSTEM, CMD_COMM_GROUP, CMD_COMM_INDIVIDUAL, CMD_TYPE_INTERMODULE, JSON_INTERMODULE_MODULE_KEY, JSON_INTERMODULE_MODULE_ID, JSON_INTERMODULE_MODULE_CLASS, JSON_INTERMODULE_MODULE_MESSAGES_LIST, JSON_INTERMODULE_MODULE_FEATURES, JSON_INTERMODULE_HARDWARE_ID, JSON_INTERMODULE_HARDWARE_TYPE, JSON_INTERMODULE_VERSION, JSON_INTERMODULE_RESEND, JSON_INTERMODULE_TIMESTAMP_INSTANCE, JSON_INTERMODULE_PARTY_RECORD, JSON_INTERMODULE_STOP, TYPE_AndruavModule_ID, TYPE_AndruavMessage_DUMMY, TYPE_AndruavMessage_Sync_EventFire, TYPE_AndruavMessage_MODULE_CAPABILITIES, TYPE_AndruavMessage_CAPABILITY_INVOKE, TYPE_AndruavMessage_CAPABILITY_RESULT, TYPE_AndruavMessage_MODULE_STATE, ANDRUAV_PROTOCOL_SENDER_COMM_SERVER, ANDRUAV_PROTOCOL_SENDER, ANDRUAV_PROTOCOL_GROUP_ID } = require('./messages.js');
 const capSchema = require('./cap_schema.js');
 const { MODULE_FEATURE_RECEIVING_TELEMETRY, MODULE_FEATURE_SENDING_TELEMETRY, MODULE_FEATURE_CAPTURE_IMAGE, MODULE_FEATURE_CAPTURE_VIDEO, MODULE_FEATURE_GPIO, MODULE_FEATURE_AI_RECOGNITION, MODULE_FEATURE_TRACKING, MODULE_FEATURE_P2P, MODULE_CLASS_COMM, MODULE_CLASS_FCB, MODULE_CLASS_VIDEO, MODULE_CLASS_P2P, MODULE_CLASS_GENERIC, MODULE_CLASS_GPIO, MODULE_CLASS_A_RECOGNITION, MODULE_CLASS_TRACKING, MODULE_CLASS_VIEWLINK } = require('./messages.js');
 const { SUCCESS_CONSOLE_BOLD_TEXT, SUCCESS_CONSOLE_TEXT, INFO_CONSOLE_TEXT, NORMAL_CONSOLE_TEXT } = require('./colors.js');
@@ -10,6 +10,34 @@ const CUDPClient = require('./udpClient');
 
 const HARDWARE_TYPE_UNDEFINED = 0;
 const HARDWARE_TYPE_CPU = 1;
+const UNINIT_TOTAL_TIMEOUT_MS = 1000;
+const UNINIT_CLOSE_RESERVE_MS = 100;
+
+function waitForPromise(promise, timeoutMs) {
+    return new Promise((resolve) => {
+        let finished = false;
+        const timer = setTimeout(() => {
+            if (finished) return;
+            finished = true;
+            resolve(false);
+        }, timeoutMs);
+
+        Promise.resolve(promise).then(
+            (value) => {
+                if (finished) return;
+                finished = true;
+                clearTimeout(timer);
+                resolve(value !== false);
+            },
+            () => {
+                if (finished) return;
+                finished = true;
+                clearTimeout(timer);
+                resolve(false);
+            }
+        );
+    });
+}
 
 class CModule extends EventEmitter {
     constructor() {
@@ -28,6 +56,9 @@ class CModule extends EventEmitter {
         this.m_party_id = "";
         this.m_group_id = "";
         this.m_OnReceive = null;
+        this.m_stop_announced = false;
+        this.m_initialized = false;
+        this.m_uninit_promise = null;
         this.m_stdinValues = {};
         this.m_FirstReceived = false;
         this.m_module_features = [];
@@ -48,16 +79,41 @@ class CModule extends EventEmitter {
     }
 
     init(target_ip, broadcasts_port, host, listening_port, chunk_size) {
+        this.m_stop_announced = false;
+        this.m_initialized = false;
+        this.m_uninit_promise = null;
         this.cUDPClient = new CUDPClient();
         this.cUDPClient.init(target_ip, broadcasts_port, host, listening_port, chunk_size, this.onReceive.bind(this));
         this.createJSONID(true);
         this.cUDPClient.start();
+        this.m_initialized = true;
         return true;
     }
 
     uninit() {
-        this.cUDPClient.stop();
-        return true;
+        if (!this.m_initialized || !this.cUDPClient) {
+            return Promise.resolve(true);
+        }
+        if (this.m_uninit_promise) {
+            return this.m_uninit_promise;
+        }
+
+        this.m_stop_announced = true;
+        const udpClient = this.cUDPClient;
+        this.m_uninit_promise = (async () => {
+            const deadline = Date.now() + UNINIT_TOTAL_TIMEOUT_MS;
+            const stopID = this.createJSONID(false);
+            const sendPromise = udpClient.sendFinalJsonId(stopID);
+            const sent = await waitForPromise(sendPromise, UNINIT_TOTAL_TIMEOUT_MS - UNINIT_CLOSE_RESERVE_MS);
+            if (!sent) {
+                console.log("DEBUG: final module ID send timed out");
+            }
+            const closeTimeout = Math.max(1, deadline - Date.now());
+            await waitForPromise(udpClient.stop(), closeTimeout);
+            this.m_initialized = false;
+            return true;
+        })();
+        return this.m_uninit_promise;
     }
 
     defineModule(module_class, module_id, module_key, module_version, message_filter) {
@@ -78,7 +134,7 @@ class CModule extends EventEmitter {
     }
 
     sendMSG(msg, length) {
-        this.cUDPClient.sendMSG(msg, length);
+        return this.cUDPClient.sendMSG(msg, length);
     }
 
     sendSysMsg(jmsg, andruav_message_id) {
@@ -277,6 +333,9 @@ class CModule extends EventEmitter {
         ms[JSON_INTERMODULE_VERSION] = this.m_module_version;
         ms[JSON_INTERMODULE_RESEND] = reSend;
         ms[JSON_INTERMODULE_TIMESTAMP_INSTANCE] = this.m_instance_time_stamp;
+        if (this.m_stop_announced) {
+            ms[JSON_INTERMODULE_STOP] = true;
+        }
 
         for (const [key, value] of Object.entries(this.m_stdinValues)) {
             ms[key] = value;
@@ -285,7 +344,9 @@ class CModule extends EventEmitter {
         json_msg[ANDRUAV_PROTOCOL_MESSAGE_CMD] = ms;
 
         // Store the message into cUDPClient
-        this.cUDPClient.setJsonId(JSON.stringify(json_msg));
+        const jsonID = JSON.stringify(json_msg);
+        this.cUDPClient.setJsonId(jsonID);
+        return jsonID;
     }
 
     // ------------------------------------------------------------------

@@ -14,6 +14,9 @@ class CUDPClient extends EventEmitter {
         this.stoppedCalled = false;
         this.started = false;
         this.jsonID = '';
+        this.finalJsonIdSet = false;
+        this.stopPromise = null;
+        this.sendChain = Promise.resolve();
         this.callback = null;
         this.MAXLINE = 65507;
     }
@@ -43,10 +46,31 @@ class CUDPClient extends EventEmitter {
     }
 
     stop() {
-        this.stoppedCalled = true;
-        if (this.socket) {
-            this.socket.close();
+        if (this.stopPromise) {
+            return this.stopPromise;
         }
+
+        this.stoppedCalled = true;
+        this.stopPromise = new Promise((resolve) => {
+            if (!this.socket) {
+                resolve();
+                return;
+            }
+
+            let finished = false;
+            const finish = () => {
+                if (finished) return;
+                finished = true;
+                resolve();
+            };
+
+            try {
+                this.socket.close(() => finish());
+            } catch (e) {
+                finish();
+            }
+        });
+        return this.stopPromise;
     }
 
     internalReceiverEntry(received) {
@@ -105,7 +129,17 @@ class CUDPClient extends EventEmitter {
         /*
         This is JSON of TYPE_AndruavModule_ID that identifies the module.
         */
+        if (this.finalJsonIdSet) return;
         this.jsonID = jsonID;
+    }
+
+    sendFinalJsonId(jsonID) {
+        if (this.stoppedCalled) return Promise.resolve(false);
+
+        this.jsonID = jsonID;
+        this.finalJsonIdSet = true;
+        const msg = Buffer.from(jsonID);
+        return this.queueSend(msg, msg.length, true);
     }
 
     async startSenderID() {
@@ -120,44 +154,89 @@ class CUDPClient extends EventEmitter {
         }
     }
 
-    async sendMSG(msg, length) {
-        try {
-            let remainingLength = length;
-            let offset = 0;
-            let chunkNumber = 0;
-
-            while (remainingLength > 0) {
-                const chunkLength = Math.min(this.chunkSize, remainingLength);
-                remainingLength -= chunkLength;
-
-                const totalLength = chunkLength + 2;
-                const chunkMsg = Buffer.alloc(totalLength);
-
-                if (remainingLength === 0) {
-                    // Last packet is always equal to 255 (0xff) regardless if its actual number.
-                    chunkMsg[0] = 0xFF;
-                    chunkMsg[1] = 0xFF;
-                } else {
-                    chunkMsg[0] = chunkNumber & 0xFF;
-                    chunkMsg[1] = (chunkNumber >> 8) & 0xFF;
-                }
-
-                //print(f"chunkNumber:{chunk_number} :chunkLength :{chunk_length}")
-
-                msg.copy(chunkMsg, 2, offset, offset + chunkLength);
-                this.socket.send(chunkMsg, 0, chunkMsg.length, this.communicatorModuleAddress.port, this.communicatorModuleAddress.address);
-
-                if (remainingLength !== 0) {
-                    // Fast sending causes packet loss.
-                    await this.delay(10); // 10 milliseconds
-                }
-
-                offset += chunkLength;
-                chunkNumber += 1;
+    queueSend(msg, length, isFinal) {
+        const operation = async () => {
+            try {
+                if (this.stoppedCalled || !this.socket) return false;
+                if (this.finalJsonIdSet && !isFinal) return false;
+                return await this.sendChunks(msg, length);
+            } catch (e) {
+                console.log(`DEBUG: sendMSG EXIT\n${e}`);
+                return false;
             }
-        } catch (e) {
-            console.log(`DEBUG: sendMSG EXIT\n${e}`);
+        };
+
+        const result = this.sendChain.then(operation, operation);
+        this.sendChain = result.then(() => undefined, () => undefined);
+        return result;
+    }
+
+    async sendMSG(msg, length) {
+        return this.queueSend(msg, length, false);
+    }
+
+    async sendChunks(msg, length) {
+        const data = Buffer.isBuffer(msg) ? msg : Buffer.from(msg);
+        let remainingLength = length;
+        let offset = 0;
+        let chunkNumber = 0;
+
+        while (remainingLength > 0) {
+            const chunkLength = Math.min(this.chunkSize, remainingLength);
+            remainingLength -= chunkLength;
+
+            const totalLength = chunkLength + 2;
+            const chunkMsg = Buffer.alloc(totalLength);
+
+            if (remainingLength === 0) {
+                // Last packet is always equal to 255 (0xff) regardless if its actual number.
+                chunkMsg[0] = 0xFF;
+                chunkMsg[1] = 0xFF;
+            } else {
+                chunkMsg[0] = chunkNumber & 0xFF;
+                chunkMsg[1] = (chunkNumber >> 8) & 0xFF;
+            }
+
+            //print(f"chunkNumber:{chunk_number} :chunkLength :{chunk_length}")
+
+            data.copy(chunkMsg, 2, offset, offset + chunkLength);
+            const sent = await this.sendChunk(chunkMsg);
+            if (!sent) return false;
+
+            if (remainingLength !== 0) {
+                // Fast sending causes packet loss.
+                await this.delay(10); // 10 milliseconds
+            }
+
+            offset += chunkLength;
+            chunkNumber += 1;
         }
+
+        return true;
+    }
+
+    sendChunk(chunkMsg) {
+        return new Promise((resolve) => {
+            let finished = false;
+            const finish = (error) => {
+                if (finished) return;
+                finished = true;
+                resolve(!error);
+            };
+
+            try {
+                this.socket.send(
+                    chunkMsg,
+                    0,
+                    chunkMsg.length,
+                    this.communicatorModuleAddress.port,
+                    this.communicatorModuleAddress.address,
+                    (error) => finish(error)
+                );
+            } catch (e) {
+                finish(e);
+            }
+        });
     }
 
     delay(ms) {

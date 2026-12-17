@@ -312,8 +312,8 @@ cModule.m_OnReceive = (message, length, jMsg) => {
 #### Cleanup
 
 ```javascript
-// Uninitialize and cleanup
-uninit()
+// Uninitialize, announce the stop, and close the socket
+await cModule.uninit()
 ```
 
 ### CFacade_Base Class
@@ -461,6 +461,7 @@ const DEFAULT_UDP_DATABUS_PACKET_SIZE = 8192;
 
 let shutdownRequested = false;
 let intervalId = null;
+let cleanupPromise = null;
 
 // Signal handlers for graceful shutdown
 process.on('SIGINT', () => {
@@ -482,16 +483,20 @@ process.on('SIGTERM', () => {
 });
 
 function cleanupAndExit() {
-    console.log(`${INFO_CONSOLE_TEXT}Cleaning up resources...${NORMAL_CONSOLE_TEXT}`);
-    try {
-        if (cModule && typeof cModule.uninit === 'function') {
-            cModule.uninit();
+    if (cleanupPromise) return;
+
+    cleanupPromise = (async () => {
+        console.log(`${INFO_CONSOLE_TEXT}Cleaning up resources...${NORMAL_CONSOLE_TEXT}`);
+        try {
+            if (cModule && typeof cModule.uninit === 'function') {
+                await cModule.uninit();
+            }
+        } catch (error) {
+            console.error(`${ERROR_CONSOLE_TEXT}Error during cleanup: ${error.message}${NORMAL_CONSOLE_TEXT}`);
         }
-    } catch (error) {
-        console.error(`${ERROR_CONSOLE_TEXT}Error during cleanup: ${error.message}${NORMAL_CONSOLE_TEXT}`);
-    }
-    console.log(`${SUCCESS_CONSOLE_BOLD_TEXT}Client Module EXIT${NORMAL_CONSOLE_TEXT}`);
-    process.exit(0);
+        console.log(`${SUCCESS_CONSOLE_BOLD_TEXT}Client Module EXIT${NORMAL_CONSOLE_TEXT}`);
+        process.exit(0);
+    })();
 }
 
 // Create module singleton
@@ -752,7 +757,7 @@ The library uses thread-safe patterns:
 2. **Unique Listen Ports**: Each module instance needs its own port
 3. **Message Filtering**: Subscribe only to needed message types
 4. **Error Handling**: Wrap message processing in try-catch blocks
-5. **Resource Cleanup**: Call `uninit()` before exiting
+5. **Resource Cleanup**: Wait for `uninit()` before exiting
 6. **Singleton Pattern**: `CModule` is a singleton - use the same instance
 7. **Async Operations**: Use async/await for non-blocking code
 8. **Event Listeners**: Clean up event listeners when done
@@ -894,17 +899,20 @@ myModule.on('message', (jMsg) => {
 
 ```javascript
 // Handle process termination
-process.on('SIGINT', () => {
-    console.log('Shutting down gracefully...');
-    cModule.uninit();
-    process.exit(0);
-});
+let shutdownPromise = null;
 
-process.on('SIGTERM', () => {
-    console.log('Shutting down gracefully...');
-    cModule.uninit();
-    process.exit(0);
-});
+function shutdown() {
+    if (shutdownPromise) return;
+
+    shutdownPromise = (async () => {
+        console.log('Shutting down gracefully...');
+        await cModule.uninit();
+        process.exit(0);
+    })();
+}
+
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);
 ```
 
 ## Testing
@@ -989,6 +997,8 @@ declare module './de_module' {
             chunk_size: number
         ): boolean;
         
+        uninit(): Promise<boolean>;
+
         sendJMSG(
             targetPartyID: string,
             jmsg: object,
