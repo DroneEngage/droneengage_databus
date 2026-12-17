@@ -32,15 +32,24 @@ class CUDPClient(object):
         self.m_threadSenderID = None
         self.m_callback = None
         self.m_JsonID = ""
+        self.m_final_json_id_set = False
         self.m_lock = threading.Lock()
         self.m_lock2 = threading.Lock()
+        self.m_stop_lock = threading.Lock()
         self.MAXLINE = 65507    
 
     def __del__(self):
         if not self.m_stopped_called:
             self.stop()
 
+    def resetRunState(self):
+        with self.m_lock2:
+            self.m_JsonID = ""
+            self.m_final_json_id_set = False
+        self.m_stopped_called = False
+
     def init(self, targetIP, broadcastPort, host, listeningPort, chunkSize, onReceiveCallback):
+        self.resetRunState()
         self.m_chunkSize = chunkSize
         self.m_callback = onReceiveCallback
         self.m_SocketFD = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -68,14 +77,26 @@ class CUDPClient(object):
         self.m_threadSenderID.start()
 
     def stop(self):
-        self.m_stopped_called = True
-        if self.m_SocketFD != -1:
-            self.m_SocketFD.close()
+        with self.m_stop_lock:
+            if self.m_stopped_called:
+                return
+            self.m_stopped_called = True
+
+        with self.m_lock:
+            if self.m_SocketFD is not None and self.m_SocketFD != -1:
+                self.m_SocketFD.close()
+                self.m_SocketFD = -1
+
         if self.m_starrted:
-            self.m_threadCreateUDPSocket.join(timeout=2)
-            self.m_threadSenderID.join(timeout=2)
-        del self.m_ModuleAddress
-        del self.m_CommunicatorModuleAddress
+            if self.m_threadCreateUDPSocket:
+                self.m_threadCreateUDPSocket.join(timeout=2)
+            if self.m_threadSenderID:
+                self.m_threadSenderID.join(timeout=2)
+            self.m_starrted = False
+
+        with self.m_lock:
+            self.m_ModuleAddress = None
+            self.m_CommunicatorModuleAddress = None
 
     def InternalReceiverEntry(self):
         """
@@ -133,7 +154,19 @@ class CUDPClient(object):
         """
         This is JSON of TYPE_AndruavModule_ID that identifies the module.
         """
-        self.m_JsonID = jsonID
+        with self.m_lock2:
+            if self.m_final_json_id_set:
+                return
+            self.m_JsonID = jsonID
+
+    def sendFinalJsonId(self, jsonID):
+        if self.m_stopped_called:
+            return
+        with self.m_lock2:
+            self.m_JsonID = jsonID
+            self.m_final_json_id_set = True
+            encoded_id = jsonID.encode()
+            self.sendMSG(encoded_id, len(encoded_id))
 
     
     def InternelSenderIDEntry(self):
@@ -149,13 +182,17 @@ class CUDPClient(object):
 
     # Actual message sending.
     def sendMSG(self, msg, length):
+        if self.m_stopped_called:
+            return
         with self.m_lock:
+            if self.m_stopped_called or self.m_SocketFD == -1 or self.m_CommunicatorModuleAddress is None:
+                return
             try:
                 remaining_length = length
                 offset = 0
                 chunk_number = 0
 
-                while remaining_length > 0:
+                while remaining_length > 0 and not self.m_stopped_called:
                     chunk_length = min(self.m_chunkSize, remaining_length)
                     remaining_length -= chunk_length
 

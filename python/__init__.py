@@ -13,7 +13,7 @@ from .colors import *
 from .console_colors import Colors as ConsoleColors
 from .messages import *
 
-__version__ = "0.0.1"
+__version__ = "0.0.2"
 __all__ = [
     'ConfigFile', 'CConfigFile',
     'LocalConfigFile', 'CLocalConfigFile',

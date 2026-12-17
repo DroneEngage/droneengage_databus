@@ -66,6 +66,9 @@ class CModule(object):
         self.m_party_id = ""
         self.m_group_id = ""
         self.m_OnReceive = None
+        self.m_stop_announced = False
+        self.m_initialized = False
+        self.m_uninit_lock = threading.Lock()
         self.m_stdinValues = {}
         self.m_FirstReceived = False
         self.m_module_features = []  # Initialize the list of module features
@@ -85,6 +88,9 @@ class CModule(object):
         self.m_event_counter = 0
 
     def init(self, target_ip, broadcasts_port, host, listening_port, chunk_size,):
+        self.m_stop_announced = False
+        self.m_initialized = False
+
         # chunk_size <= 0: auto-detect like the C++ CModule - loopback uses
         # the full default, other targets are capped at
         # SAFE_REMOTE_UDP_PAYLOAD to avoid IP fragmentation.
@@ -101,11 +107,20 @@ class CModule(object):
         self.cUDPClient.init(target_ip, broadcasts_port, host, listening_port, chunk_size, self.onReceive)
         self.createJSONID(True)
         self.cUDPClient.start()
+        self.m_initialized = True
         return True
 
     def uninit(self):
-        self.cUDPClient.stop()
-        return True
+        with self.m_uninit_lock:
+            if not self.m_initialized or self.cUDPClient is None:
+                return True
+
+            self.m_stop_announced = True
+            stop_id = self.createJSONID(False)
+            self.cUDPClient.sendFinalJsonId(stop_id)
+            self.cUDPClient.stop()
+            self.m_initialized = False
+            return True
 
     def defineModule(self, module_class, module_id, module_key, module_version, message_filter):
         self.m_module_class = module_class
@@ -307,6 +322,8 @@ class CModule(object):
         ms[JSON_INTERMODULE_VERSION] = self.m_module_version
         ms[JSON_INTERMODULE_RESEND] = reSend
         ms[JSON_INTERMODULE_TIMESTAMP_INSTANCE] = self.m_instance_time_stamp
+        if self.m_stop_announced:
+            ms[JSON_INTERMODULE_STOP] = True
         
         for key, value in self.m_stdinValues.items():
             ms[key] = value
@@ -316,7 +333,9 @@ class CModule(object):
         #print(json.dumps(json_msg, indent=4))
         
         ## Store the message into cUDPClient
-        self.cUDPClient.setJsonId(json.dumps(json_msg))
+        json_id = json.dumps(json_msg)
+        self.cUDPClient.setJsonId(json_id)
+        return json_id
 
 
     # ------------------------------------------------------------------

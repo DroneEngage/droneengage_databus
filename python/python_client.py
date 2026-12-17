@@ -32,21 +32,7 @@ interval_thread: Optional[threading.Thread] = None
 def signal_handler(signum, frame):
     """Handle shutdown signals"""
     global shutdown_requested
-    print(f"\n{Colors.INFO_CONSOLE_TEXT}Received signal {signum}, shutting down gracefully...{Colors.NORMAL_CONSOLE_TEXT}")
     shutdown_requested = True
-    cleanup_and_exit()
-
-
-def cleanup_and_exit():
-    """Cleanup resources and exit"""
-    print(f"{Colors.INFO_CONSOLE_TEXT}Cleaning up resources...{Colors.NORMAL_CONSOLE_TEXT}")
-    try:
-        if 'c_module' in globals() and c_module:
-            c_module.uninit()
-    except Exception as error:
-        print(f"{Colors.ERROR_CONSOLE_TEXT}Error during cleanup: {error}{Colors.NORMAL_CONSOLE_TEXT}")
-    print(f"{Colors.SUCCESS_CONSOLE_BOLD_TEXT}Client Module EXIT{Colors.NORMAL_CONSOLE_TEXT}")
-    sys.exit(0)
 
 
 def generate_random_module_id() -> str:
@@ -128,7 +114,7 @@ def message_loop():
 
 def main():
     """Main function"""
-    global c_module, base_facade, interval_thread
+    global c_module, base_facade, interval_thread, shutdown_requested
     
     # Set up signal handlers
     signal.signal(signal.SIGINT, signal_handler)
@@ -183,11 +169,12 @@ def main():
         while not shutdown_requested:
             time.sleep(0.1)
     except KeyboardInterrupt:
-        signal_handler(signal.SIGINT, None)
+        shutdown_requested = True
     
-    # Wait for cleanup
     if interval_thread and interval_thread.is_alive():
         interval_thread.join(timeout=2)
+    c_module.uninit()
+    print(f"{Colors.SUCCESS_CONSOLE_BOLD_TEXT}Client Module EXIT{Colors.NORMAL_CONSOLE_TEXT}")
 
 
 if __name__ == "__main__":

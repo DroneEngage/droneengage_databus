@@ -78,6 +78,16 @@ facade.send_error_message("", ERROR_USER_DEFINED, NOTIFICATION_TYPE_NOTICE,
 python python_client.py MyPythonModule 60000 61111
 ```
 
+## Shutdown
+
+A module must announce a clean stop. Handle SIGTERM and SIGINT in this way:
+
+1. The signal handler only sets a shutdown flag.
+2. The main thread reads the flag and stops the worker threads.
+3. The main thread then calls `module.uninit()` one time.
+
+Do not call `module.uninit()` inside the signal handler. `uninit()` takes locks that are not re-entrant.
+
 ## Class Equivalents
 
 | C++ Class | Python Class | File | Description |
