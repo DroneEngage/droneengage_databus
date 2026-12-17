@@ -8,14 +8,17 @@
  **/
 
 
+#include <chrono>
+#include <thread>
+
 #include "de_common/helpers/colors.hpp"
+#include "de_common/helpers/shutdown_signal.hpp"
 #include "de_common/de_databus/de_module.hpp"
 
 
 
 using namespace de;
 using namespace de::comm;
-bool exit_me = false;
 
 #define MESSAGE_FILTER {TYPE_AndruavMessage_RemoteExecute,\
                         TYPE_AndruavMessage_FlightControl,\
@@ -86,20 +89,23 @@ void initDEModule(int argc, char *argv[])
 
 int main (int argc, char *argv[])
 {
+    de::shutdown::installHandlers();
 
     std::cout << _INFO_CONSOLE_TEXT << "HELLO " << _NORMAL_CONSOLE_TEXT_ << std::endl;
 
     initDEModule(argc, argv);
 
-    while (!exit_me)
+    while (!de::shutdown::requested())
     {
        std::this_thread::sleep_for(std::chrono::seconds(1));
        std::cout << "RUNNING " << std::endl; 
     }
 
+    cModule.uninit();
 
     #ifdef DEBUG
 	        std::cout << "EXIT " << std::endl; 
     #endif
     
+    return 0;
 }

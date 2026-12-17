@@ -27,7 +27,7 @@ message( FATAL_ERROR "${Red}In-source builds not allowed! Create a build directo
 exit(1)
 endif()
 
-set (PROJECT_VERSION  "3.4.2")
+set (PROJECT_VERSION  "3.4.3")
 project(UAVOS_CLIENT_CPP VERSION ${PROJECT_VERSION})
 
 
